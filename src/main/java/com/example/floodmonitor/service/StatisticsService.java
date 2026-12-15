@@ -1,15 +1,19 @@
 package com.example.floodmonitor.service;
 
+import com.example.floodmonitor.exception.ForbiddenException;
 import com.example.floodmonitor.exception.ResourceNotFoundException;
 import com.example.floodmonitor.model.Measurement;
+import com.example.floodmonitor.model.Station;
 import com.example.floodmonitor.model.Statistics;
 import com.example.floodmonitor.model.WarningLevel;
 import com.example.floodmonitor.repository.MeasurementRepository;
 import com.example.floodmonitor.repository.StationRepository;
+import com.example.floodmonitor.security.SecurityContextHelper;
 import org.springframework.stereotype.Service;
 
 import java.util.DoubleSummaryStatistics;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class StatisticsService {
@@ -23,12 +27,24 @@ public class StatisticsService {
     }
 
     public Statistics computeGlobal() {
-        return compute(measurementRepository.findAll(), null);
+        boolean isAdmin = SecurityContextHelper.isAdmin();
+        List<Measurement> list = measurementRepository.findAll();
+        if (!isAdmin) {
+            list = list.stream()
+                    .filter(m -> stationRepository.findById(m.getStationId())
+                            .map(Station::isActive)
+                            .orElse(false))
+                    .collect(Collectors.toList());
+        }
+        return compute(list, null);
     }
 
     public Statistics computeForStation(String stationId) {
-        if (stationRepository.findById(stationId).isEmpty()) {
-            throw new ResourceNotFoundException("Station " + stationId + " wurde nicht gefunden");
+        Station station = stationRepository.findById(stationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Station " + stationId + " wurde nicht gefunden"));
+        if (!SecurityContextHelper.isAdmin() && !station.isActive()) {
+            throw new ForbiddenException(
+                    "Statistiken der inaktiven Station " + stationId + " erfordern die Rolle ADMIN.");
         }
         return compute(measurementRepository.findByStationId(stationId), stationId);
     }

@@ -3,82 +3,513 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hochwasser-Frühwarnsystem</title>
+    <title>Hochwasser-Frühwarnsystem – FloodMonitor</title>
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; background: #f8f9fa; }
-        h1, h2 { color: #212529; }
-        .controls { margin: 15px 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-        .controls label { display: flex; gap: 5px; align-items: center; font-size: 14px; }
-        .controls input, .controls select, .controls button { padding: 6px; }
-        table { border-collapse: collapse; width: 100%; margin-top: 10px; background: #fff; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
-        th { background-color: #343a40; color: #fff; }
-        .badge { padding: 3px 8px; border-radius: 4px; font-weight: bold; color: #fff; }
-        .NORMAL   { background-color: #28a745; }  /* grün  */
-        .WARNING  { background-color: #fd7e14; }  /* orange */
-        .CRITICAL { background-color: #dc3545; }  /* rot   */
-        .UNKNOWN  { background-color: #6c757d; }  /* grau  */
-        .banner { padding: 10px; border-radius: 4px; margin: 10px 0; }
-        .banner.error { background: #f8d7da; color: #721c24; }
-        .banner.info  { background: #d1ecf1; color: #0c5460; }
-        .hidden { display: none; }
-        .card { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 12px; margin: 10px 0; }
-        #loading { color: #0c5460; font-style: italic; }
+        :root {
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --border: #cbd5e1;
+            --text: #0f172a;
+            --muted: #475569;
+            --primary: #0f4c81;
+            --primary-hover: #0a355c;
+            --danger: #dc2626;
+            --warning: #ea580c;
+            --success: #16a34a;
+            --unknown: #64748b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+        }
+        header {
+            background: #0f172a;
+            color: #fff;
+            padding: 14px 24px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        header h1 {
+            margin: 0;
+            font-size: 20px;
+            letter-spacing: 0.2px;
+        }
+        .header-meta {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 13px;
+        }
+        .header-meta a {
+            color: #93c5fd;
+            text-decoration: none;
+        }
+        .header-meta a:hover { text-decoration: underline; }
+        main {
+            max-width: 1280px;
+            margin: 20px auto;
+            padding: 0 20px 40px;
+        }
+        h2 {
+            font-size: 17px;
+            margin: 22px 0 10px;
+            color: #1e293b;
+        }
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+        }
+        .banner {
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 14px;
+            font-size: 14px;
+            border: 1px solid transparent;
+        }
+        .banner.error { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+        .banner.info  { background: #e0f2fe; color: #075985; border-color: #7dd3fc; }
+        .banner.success { background: #dcfce7; color: #166534; border-color: #86efac; }
+        .hidden { display: none !important; }
+
+        .controls, .form-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        input, select, button {
+            font-size: 13px;
+            padding: 7px 10px;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            background: #fff;
+            color: var(--text);
+        }
+        button {
+            cursor: pointer;
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+            font-weight: 600;
+        }
+        button:hover:not(:disabled) { background: var(--primary-hover); }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        button.secondary {
+            background: #e2e8f0;
+            color: #1e293b;
+            border-color: #cbd5e1;
+        }
+        button.secondary:hover:not(:disabled) { background: #cbd5e1; }
+        button.danger {
+            background: var(--danger);
+            border-color: var(--danger);
+            color: #fff;
+        }
+        button.danger:hover:not(:disabled) { background: #b91c1c; }
+
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-weight: 700;
+            font-size: 12px;
+            color: #fff;
+        }
+        .NORMAL   { background-color: var(--success); }
+        .WARNING  { background-color: var(--warning); }
+        .CRITICAL { background-color: var(--danger); }
+        .UNKNOWN  { background-color: var(--unknown); }
+        .ROLE-ADMIN  { background-color: #7c3aed; }
+        .ROLE-VIEWER { background-color: #0284c7; }
+        .STATUS-ONLINE, .STATUS-LOCAL_ONLINE { background-color: var(--success); }
+        .STATUS-OFFLINE, .STATUS-INACTIVE { background-color: var(--danger); }
+        .STATUS-MAINTENANCE, .STATUS-PENDING { background-color: var(--warning); }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            background: #fff;
+            font-size: 13px;
+        }
+        th, td {
+            border: 1px solid #e2e8f0;
+            padding: 8px 10px;
+            text-align: left;
+        }
+        th {
+            background-color: #1e293b;
+            color: #fff;
+            font-weight: 600;
+        }
+        tbody tr:nth-child(even) { background-color: #f8fafc; }
+
+        .pagination-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 13px;
+        }
+        .pagination-buttons {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+        .latest-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+        }
+        .metric-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 10px;
+        }
+        .metric-label { font-size: 12px; color: var(--muted); }
+        .metric-value { font-size: 16px; font-weight: 700; margin-top: 4px; }
+
+        .admin-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 16px;
+        }
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .muted { color: var(--muted); font-size: 13px; }
+        #loading { color: var(--primary); font-style: italic; font-size: 13px; }
     </style>
 </head>
 <body>
-<h1>Hochwasser-Frühwarnsystem</h1>
 
-<div id="banner" class="banner hidden"></div>
+<header>
+    <h1>Hochwasser-Frühwarnsystem (FloodMonitor)</h1>
+    <div class="header-meta">
+        <a href="/swagger-ui.html" target="_blank" rel="noopener">OpenAPI / Swagger UI</a>
+        <span id="authHeaderInfo" class="hidden">
+            Angemeldet als <strong id="currentUserLabel"></strong>
+            <span id="currentRoleBadge" class="badge"></span>
+            <button id="logoutBtn" class="secondary" type="button">Abmelden</button>
+        </span>
+    </div>
+</header>
 
-<div class="controls">
-    <label>Station: <select id="stationSelect"></select></label>
-    <label>Format:
-        <select id="formatSelect">
-            <option value="json">JSON</option>
-            <option value="xml">XML</option>
-        </select>
-    </label>
-    <label>Von: <input type="datetime-local" id="fromInput"></label>
-    <label>Bis: <input type="datetime-local" id="toInput"></label>
-    <label>Warnstufe:
-        <select id="warningSelect">
-            <option value="">Alle</option>
-            <option value="NORMAL">NORMAL</option>
-            <option value="WARNING">WARNING</option>
-            <option value="CRITICAL">CRITICAL</option>
-            <option value="UNKNOWN">UNKNOWN</option>
-        </select>
-    </label>
-    <label>Limit: <input type="number" id="limitInput" value="20" min="1" max="1000"></label>
-    <button id="refreshBtn">Aktualisieren</button>
-    <label><input type="checkbox" id="autoRefresh" checked> Auto-Refresh (10 s)</label>
-    <span id="lastUpdate"></span>
-</div>
+<main>
+    <div id="banner" class="banner hidden"></div>
 
-<h2>Aktueller Messwert</h2>
-<div id="latestCard" class="card">Noch keine Daten geladen.</div>
+    <!-- Ersteinrichtung (nur sichtbar, falls keine Passwoerter per Umgebungsvariable gesetzt wurden) -->
+    <section id="bootstrapCard" class="card hidden">
+        <h2>Ersteinrichtung: Passwörter festlegen</h2>
+        <p class="muted">
+            Es wurden noch keine Passwörter über Umgebungsvariablen konfiguriert. Legen Sie einmalig sichere Passwörter
+            (mind. 8 Zeichen) für die Konten <strong id="bootstrapAdminName">admin</strong> (ADMIN) und
+            <strong id="bootstrapViewerName">viewer</strong> (VIEWER) fest.
+        </p>
+        <form id="bootstrapForm" class="form-row">
+            <label class="field">
+                Admin-Passwort
+                <input type="password" id="bootstrapAdminPass" minlength="8" required autocomplete="new-password">
+            </label>
+            <label class="field">
+                Viewer-Passwort
+                <input type="password" id="bootstrapViewerPass" minlength="8" required autocomplete="new-password">
+            </label>
+            <button type="submit">Konten einrichten &amp; als Admin anmelden</button>
+        </form>
+    </section>
 
-<h2>Messwerte (Historie)</h2>
-<div id="loading" class="hidden">Lade Daten…</div>
-<table>
-    <thead>
-    <tr>
-        <th>Station</th><th>Zeitpunkt</th><th>Wasserstand (cm)</th><th>Durchfluss (m³/s)</th>
-        <th>Niederschlag (mm/h)</th><th>Akku (%)</th><th>Status</th><th>Warnstufe</th>
-    </tr>
-    </thead>
-    <tbody id="tableBody"></tbody>
-</table>
+    <!-- Anmeldung -->
+    <section id="loginCard" class="card hidden">
+        <h2>Anmeldung (VIEWER / ADMIN)</h2>
+        <p class="muted">
+            Melden Sie sich an, um Messdaten abzurufen (<strong>VIEWER</strong>) oder Stationen, Schwellwerte und die
+            Zentrale zu verwalten (<strong>ADMIN</strong>). Das JWT-Token wird ausschließlich im Arbeitsspeicher gehalten.
+        </p>
+        <form id="loginForm" class="form-row">
+            <label class="field">
+                Benutzername
+                <input type="text" id="loginUsername" required autocomplete="username" placeholder="viewer oder admin">
+            </label>
+            <label class="field">
+                Passwort
+                <input type="password" id="loginPassword" required autocomplete="current-password">
+            </label>
+            <button type="submit">Anmelden</button>
+        </form>
+    </section>
+
+    <!-- Hauptbereich (nach Anmeldung sichtbar) -->
+    <div id="appContent" class="hidden">
+
+        <section class="card">
+            <div class="controls">
+                <label class="field">
+                    Station
+                    <select id="stationSelect"></select>
+                </label>
+                <label class="field">
+                    Format (Accept-Header)
+                    <select id="formatSelect">
+                        <option value="json">JSON (application/json)</option>
+                        <option value="xml">XML (application/xml)</option>
+                    </select>
+                </label>
+                <label class="field">
+                    Von
+                    <input type="datetime-local" id="fromInput">
+                </label>
+                <label class="field">
+                    Bis
+                    <input type="datetime-local" id="toInput">
+                </label>
+                <label class="field">
+                    Warnstufe
+                    <select id="warningSelect">
+                        <option value="">Alle</option>
+                        <option value="NORMAL">NORMAL</option>
+                        <option value="WARNING">WARNING</option>
+                        <option value="CRITICAL">CRITICAL</option>
+                        <option value="UNKNOWN">UNKNOWN</option>
+                    </select>
+                </label>
+                <label class="field">
+                    Sortierung (Zeit)
+                    <select id="sortSelect">
+                        <option value="desc">Neueste zuerst (DESC)</option>
+                        <option value="asc">Älteste zuerst (ASC)</option>
+                    </select>
+                </label>
+                <label class="field">
+                    Einträge / Seite
+                    <select id="sizeSelect">
+                        <option value="5">5</option>
+                        <option value="10" selected>10</option>
+                        <option value="20">20</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </label>
+                <button id="refreshBtn" type="button">Aktualisieren</button>
+                <label style="display:flex;align-items:center;gap:6px;font-size:13px;padding-bottom:6px;">
+                    <input type="checkbox" id="autoRefresh" checked> Auto-Refresh (10 s)
+                </label>
+                <span id="lastUpdate" class="muted" style="padding-bottom:8px;"></span>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="section-header">
+                <h2 style="margin:0;">Aktueller Messwert</h2>
+                <span id="loading" class="hidden">Lade Daten…</span>
+            </div>
+            <div id="latestCard" style="margin-top:12px;">Noch keine Daten geladen.</div>
+        </section>
+
+        <section class="card">
+            <div class="section-header">
+                <h2 style="margin:0;">Messwerte (Historie – Paginiert)</h2>
+                <span id="historySummary" class="muted"></span>
+            </div>
+            <div style="overflow-x:auto;margin-top:10px;">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Station</th>
+                        <th>Zeitpunkt</th>
+                        <th>Wasserstand (cm)</th>
+                        <th>Durchfluss (m³/s)</th>
+                        <th>Niederschlag (mm/h)</th>
+                        <th>Temperatur (°C)</th>
+                        <th>Akku (%)</th>
+                        <th>Status</th>
+                        <th>Warnstufe</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tableBody"></tbody>
+                </table>
+            </div>
+            <div class="pagination-bar">
+                <span id="pageInfo" class="muted">Seite 1 von 1</span>
+                <div class="pagination-buttons">
+                    <button id="firstPageBtn" class="secondary" type="button">« Erste</button>
+                    <button id="prevPageBtn" class="secondary" type="button">‹ Zurück</button>
+                    <button id="nextPageBtn" class="secondary" type="button">Weiter ›</button>
+                    <button id="lastPageBtn" class="secondary" type="button">Letzte »</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Admin-Bereich (nur fuer Rolle ADMIN sichtbar) -->
+        <section id="adminSection" class="hidden">
+            <h2>Administration &amp; Zentrale (nur ADMIN)</h2>
+
+            <div class="card">
+                <div class="section-header">
+                    <h3 style="margin:0;font-size:15px;">Zentrale-Übersicht (Messstations-Prozesse)</h3>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <span id="centralSummary" class="muted"></span>
+                        <button id="manualPollBtn" type="button">Jetzt alle Stationen abfragen (Poll)</button>
+                    </div>
+                </div>
+                <div style="overflow-x:auto;margin-top:10px;">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Name</th>
+                            <th>Fluss</th>
+                            <th>Prozess-URL</th>
+                            <th>Aktiv</th>
+                            <th>Polling-Status</th>
+                            <th>Messungen</th>
+                            <th>Letzter Sync</th>
+                        </tr>
+                        </thead>
+                        <tbody id="centralTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="admin-grid">
+                <div class="card">
+                    <h3 style="margin-top:0;font-size:15px;">Ausgewählte Station bearbeiten (PATCH)</h3>
+                    <form id="patchStationForm" class="controls">
+                        <label class="field">
+                            Normal (cm)
+                            <input type="number" step="0.1" id="patchNormal" required>
+                        </label>
+                        <label class="field">
+                            Warnwert (cm)
+                            <input type="number" step="0.1" id="patchWarning" required>
+                        </label>
+                        <label class="field">
+                            Kritisch (cm)
+                            <input type="number" step="0.1" id="patchCritical" required>
+                        </label>
+                        <label class="field">
+                            Aktiv
+                            <select id="patchActive">
+                                <option value="true">Aktiv (true)</option>
+                                <option value="false">Inaktiv (false)</option>
+                            </select>
+                        </label>
+                        <button type="submit">Änderungen speichern</button>
+                        <button id="deleteStationBtn" class="danger" type="button">Station löschen</button>
+                        <button id="confirmDeleteBtn" class="danger hidden" type="button">Löschen bestätigen</button>
+                        <button id="cancelDeleteBtn" class="secondary hidden" type="button">Abbrechen</button>
+                    </form>
+                </div>
+
+                <div class="card">
+                    <h3 style="margin-top:0;font-size:15px;">Neue Station anlegen (POST)</h3>
+                    <form id="createStationForm" class="controls">
+                        <label class="field">
+                            ID (z. B. ST-006)
+                            <input type="text" id="newId" required placeholder="ST-006">
+                        </label>
+                        <label class="field">
+                            Name
+                            <input type="text" id="newName" required placeholder="Station Bregenz">
+                        </label>
+                        <label class="field">
+                            Fluss
+                            <input type="text" id="newRiver" required placeholder="Rhein">
+                        </label>
+                        <label class="field">
+                            Breitengrad
+                            <input type="number" step="0.0001" id="newLat" value="47.5031" required>
+                        </label>
+                        <label class="field">
+                            Längengrad
+                            <input type="number" step="0.0001" id="newLon" value="9.7471" required>
+                        </label>
+                        <label class="field">
+                            Normal (cm)
+                            <input type="number" step="0.1" id="newNormal" value="150" required>
+                        </label>
+                        <label class="field">
+                            Warnwert (cm)
+                            <input type="number" step="0.1" id="newWarning" value="250" required>
+                        </label>
+                        <label class="field">
+                            Kritisch (cm)
+                            <input type="number" step="0.1" id="newCritical" value="350" required>
+                        </label>
+                        <button type="submit">Station anlegen</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="section-header">
+                    <h3 style="margin:0;font-size:15px;">Sicherheits-Audit-Log</h3>
+                    <button id="refreshAuditBtn" class="secondary" type="button">Audit aktualisieren</button>
+                </div>
+                <div style="overflow-x:auto;margin-top:10px;">
+                    <table>
+                        <thead>
+                        <tr>
+                            <th>Zeitpunkt</th>
+                            <th>Benutzer</th>
+                            <th>Aktion</th>
+                            <th>Ressource</th>
+                            <th>Details</th>
+                        </tr>
+                        </thead>
+                        <tbody id="auditTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
 
 <script>
     const API = '/api/v1';
+
+    // Zustand ausschließlich im Speicher (kein localStorage/sessionStorage für JWT!)
+    let authToken = null;
+    let currentUser = null;
+    let currentRole = null;
     let refreshTimer = null;
 
+    let currentPage = 0;
+    let totalPages = 0;
+    let stationsCache = [];
+
     if (typeof jQuery === 'undefined') {
-        document.body.insertAdjacentHTML('afterbegin',
-            '<p style="color:red;font-weight:bold">jQuery konnte nicht geladen werden (Internetverbindung/CDN prüfen).</p>');
+        const p = document.createElement('p');
+        p.style.color = 'red';
+        p.style.fontWeight = 'bold';
+        p.textContent = 'jQuery konnte nicht geladen werden (Internetverbindung/CDN prüfen).';
+        document.body.prepend(p);
     }
 
     function acceptMime() {
@@ -87,7 +518,7 @@
     function isXml() { return acceptMime() === 'application/xml'; }
 
     function showBanner(type, text) {
-        $('#banner').removeClass('hidden error info').addClass(type).text(text).show();
+        $('#banner').removeClass('hidden error info success').addClass(type).text(text);
     }
     function hideBanner() { $('#banner').addClass('hidden'); }
     function showLoading(on) {
@@ -95,36 +526,79 @@
         $('#refreshBtn').prop('disabled', on);
     }
 
-    function handleError(xhr) {
+    function extractErrorMessage(xhr) {
         let message = 'HTTP ' + xhr.status;
-        try {
-            const body = JSON.parse(xhr.responseText);
-            if (body.message) message += ': ' + body.message;
-        } catch (e) { /* Body nicht lesbar */ }
-        showBanner('error', 'Fehler beim Laden – ' + message);
+        const text = xhr.responseText || '';
+        if (text.trim().startsWith('<')) {
+            try {
+                const doc = new DOMParser().parseFromString(text, 'text/xml');
+                const msgEl = doc.getElementsByTagName('message')[0];
+                if (msgEl && msgEl.textContent) return message + ': ' + msgEl.textContent;
+            } catch (e) {}
+        } else {
+            try {
+                const body = JSON.parse(text);
+                if (body.message) return message + ': ' + body.message;
+            } catch (e) {}
+        }
+        return message;
     }
 
-    function apiGet(path, onSuccess) {
-        $.ajax({
+    function handleError(xhr) {
+        if (xhr.status === 401 && authToken) {
+            logout('Sitzung abgelaufen – bitte erneut anmelden.');
+            return;
+        }
+        showBanner('error', 'Fehler – ' + extractErrorMessage(xhr));
+    }
+
+    function apiRequest(method, path, bodyObj, onSuccess, forceJson) {
+        const headers = { 'Accept': forceJson ? 'application/json' : acceptMime() };
+        if (authToken) {
+            headers['Authorization'] = 'Bearer ' + authToken;
+        }
+        const opts = {
             url: API + path,
-            method: 'GET',
-            headers: { 'Accept': acceptMime() },
-            dataType: 'text',               // XML bewusst als Roh-Text, Parsen erfolgt manuell
+            method: method,
+            headers: headers,
+            dataType: 'text',
             beforeSend: () => showLoading(true),
-            success: (raw) => { hideBanner(); onSuccess(raw); },
+            success: (raw) => { hideBanner(); if (onSuccess) onSuccess(raw); },
             error: handleError,
             complete: () => {
                 showLoading(false);
                 $('#lastUpdate').text('Stand: ' + new Date().toLocaleTimeString());
             }
-        });
+        };
+        if (bodyObj !== null && bodyObj !== undefined) {
+            opts.contentType = 'application/json';
+            opts.data = JSON.stringify(bodyObj);
+        }
+        $.ajax(opts);
     }
 
-    /* ---------- XML/JSON-Normalisierung ---------- */
+    /* ---------- XML / JSON Normalisierung ---------- */
     function childText(node, tag) {
-        const el = node.getElementsByTagName(tag)[0];
+        const el = node ? node.getElementsByTagName(tag)[0] : null;
         return el ? el.textContent : '';
     }
+
+    function parsePaginationXml(doc) {
+        const p = doc.getElementsByTagName('pagination')[0];
+        if (!p) return null;
+        return {
+            page: parseInt(childText(p, 'page') || '0', 10),
+            size: parseInt(childText(p, 'size') || '10', 10),
+            totalElements: parseInt(childText(p, 'totalElements') || '0', 10),
+            totalPages: parseInt(childText(p, 'totalPages') || '0', 10),
+            sort: childText(p, 'sort') || 'desc',
+            hasNext: childText(p, 'hasNext') === 'true',
+            hasPrevious: childText(p, 'hasPrevious') === 'true',
+            first: childText(p, 'first') === 'true',
+            last: childText(p, 'last') === 'true'
+        };
+    }
+
     function parseMeasurementNode(n) {
         return {
             stationId: childText(n, 'stationId'),
@@ -132,19 +606,27 @@
             waterLevel: childText(n, 'waterLevel'),
             flowRate: childText(n, 'flowRate'),
             rainfall: childText(n, 'rainfall'),
+            temperature: childText(n, 'temperature'),
             batteryLevel: childText(n, 'batteryLevel'),
             status: childText(n, 'status'),
             warningLevel: childText(n, 'warningLevel')
         };
     }
+
     function parseStationNode(n) {
         return {
             id: childText(n, 'id'),
             name: childText(n, 'name'),
             river: childText(n, 'river'),
-            isActive: childText(n, 'isActive') === 'true'
+            normalWaterLevel: parseFloat(childText(n, 'normalWaterLevel') || '0'),
+            warningWaterLevel: parseFloat(childText(n, 'warningWaterLevel') || '0'),
+            criticalWaterLevel: parseFloat(childText(n, 'criticalWaterLevel') || '0'),
+            isActive: childText(n, 'isActive') === 'true',
+            stationUrl: childText(n, 'stationUrl'),
+            pollingStatus: childText(n, 'pollingStatus')
         };
     }
+
     function normalizeStations(raw) {
         if (isXml()) {
             const doc = new DOMParser().parseFromString(raw, 'text/xml');
@@ -152,13 +634,22 @@
         }
         return JSON.parse(raw).stations || [];
     }
-    function normalizeMeasurements(raw) {
+
+    function normalizeMeasurementPage(raw) {
         if (isXml()) {
             const doc = new DOMParser().parseFromString(raw, 'text/xml');
-            return Array.from(doc.getElementsByTagName('measurement')).map(parseMeasurementNode);
+            return {
+                measurements: Array.from(doc.getElementsByTagName('measurement')).map(parseMeasurementNode),
+                pagination: parsePaginationXml(doc)
+            };
         }
-        return JSON.parse(raw).measurements || [];
+        const parsed = JSON.parse(raw);
+        return {
+            measurements: parsed.measurements || [],
+            pagination: parsed.pagination || null
+        };
     }
+
     function normalizeMeasurement(raw) {
         if (isXml()) {
             const doc = new DOMParser().parseFromString(raw, 'text/xml');
@@ -167,35 +658,141 @@
         return JSON.parse(raw);
     }
 
+    function safeBadge(cls, text) {
+        return $('<span>').addClass('badge ' + cls).text(text || 'UNKNOWN');
+    }
+
+    /* ---------- Authentifizierung ---------- */
+    function checkAuthStatus() {
+        $.ajax({
+            url: API + '/auth/status',
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            success: (data) => {
+                if (data.bootstrapRequired) {
+                    $('#bootstrapAdminName').text(data.adminUsername || 'admin');
+                    $('#bootstrapViewerName').text(data.viewerUsername || 'viewer');
+                    $('#bootstrapCard').removeClass('hidden');
+                    $('#loginCard').addClass('hidden');
+                } else {
+                    $('#bootstrapCard').addClass('hidden');
+                    $('#loginCard').removeClass('hidden');
+                }
+            },
+            error: handleError
+        });
+    }
+
+    function applyAuthenticatedSession(loginData) {
+        authToken = loginData.token;
+        currentUser = loginData.username;
+        currentRole = loginData.role;
+
+        $('#bootstrapCard, #loginCard').addClass('hidden');
+        $('#appContent').removeClass('hidden');
+        $('#authHeaderInfo').removeClass('hidden');
+        $('#currentUserLabel').text(currentUser);
+        $('#currentRoleBadge')
+            .removeClass('ROLE-ADMIN ROLE-VIEWER')
+            .addClass('ROLE-' + currentRole)
+            .text(currentRole);
+
+        if (currentRole === 'ADMIN') {
+            $('#adminSection').removeClass('hidden');
+        } else {
+            $('#adminSection').addClass('hidden');
+        }
+
+        currentPage = 0;
+        refreshAll();
+        if ($('#autoRefresh').is(':checked')) {
+            startAutoRefresh();
+        }
+    }
+
+    function logout(reason) {
+        stopAutoRefresh();
+        authToken = null;
+        currentUser = null;
+        currentRole = null;
+        $('#appContent, #adminSection, #authHeaderInfo').addClass('hidden');
+        $('#loginPassword').val('');
+        $('#tableBody, #centralTableBody, #auditTableBody').empty();
+        checkAuthStatus();
+        if (reason) {
+            showBanner('info', reason);
+        }
+    }
+
     /* ---------- Daten laden ---------- */
     function loadStations() {
-        apiGet('/stations', (raw) => {
+        apiRequest('GET', '/stations?page=0&size=200&sort=asc', null, (raw) => {
             let stations = normalizeStations(raw);
-            // Nach ID sortieren (numerisch, damit ST-001 vor ST-010 kommt)
             stations.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+            stationsCache = stations;
 
             const current = $('#stationSelect').val();
             const select = $('#stationSelect').empty();
             stations.forEach(s => {
                 const suffix = s.isActive ? '' : ' (inaktiv)';
-                select.append(`<option value="${s.id}">${s.id} – ${s.name} (${s.river})${suffix}</option>`);
+                const opt = $('<option>').val(s.id).text(`${s.id} – ${s.name} (${s.river})${suffix}`);
+                select.append(opt);
             });
-            if (current && stations.some(s => s.id === current)) select.val(current);
+            if (current && stations.some(s => s.id === current)) {
+                select.val(current);
+            }
+            populatePatchForm();
             loadLatest();
             loadHistory();
+            if (currentRole === 'ADMIN') {
+                loadCentralOverview();
+                loadAuditLog();
+            }
         });
+    }
+
+    function populatePatchForm() {
+        const stationId = $('#stationSelect').val();
+        const st = stationsCache.find(s => s.id === stationId);
+        if (!st) return;
+        $('#patchNormal').val(st.normalWaterLevel);
+        $('#patchWarning').val(st.warningWaterLevel);
+        $('#patchCritical').val(st.criticalWaterLevel);
+        $('#patchActive').val(String(st.isActive));
+        resetDeleteConfirm();
     }
 
     function loadLatest() {
         const stationId = $('#stationSelect').val();
         if (!stationId) return;
-        apiGet(`/stations/${stationId}/measurements/latest`, (raw) => {
+        apiRequest('GET', `/stations/${encodeURIComponent(stationId)}/measurements/latest`, null, (raw) => {
             const m = normalizeMeasurement(raw);
-            $('#latestCard').html(
-                `<strong>${m.stationId}</strong> | ${m.timestamp} | Wasserstand: <strong>${m.waterLevel} cm</strong> | ` +
-                `Durchfluss: ${m.flowRate} m³/s | Niederschlag: ${m.rainfall} mm/h | Akku: ${m.batteryLevel} % | ` +
-                `Status: ${m.status} | Warnstufe: <span class="badge ${m.warningLevel}">${m.warningLevel}</span>`
-            );
+            const grid = $('<div>').addClass('latest-grid');
+
+            const addMetric = (label, valueEl) => {
+                const box = $('<div>').addClass('metric-box');
+                box.append($('<div>').addClass('metric-label').text(label));
+                const val = $('<div>').addClass('metric-value');
+                if (typeof valueEl === 'string' || typeof valueEl === 'number') {
+                    val.text(String(valueEl));
+                } else {
+                    val.append(valueEl);
+                }
+                box.append(val);
+                grid.append(box);
+            };
+
+            addMetric('Station', m.stationId);
+            addMetric('Zeitpunkt', m.timestamp);
+            addMetric('Wasserstand', `${m.waterLevel} cm`);
+            addMetric('Durchfluss', `${m.flowRate} m³/s`);
+            addMetric('Niederschlag', `${m.rainfall} mm/h`);
+            addMetric('Temperatur', `${m.temperature} °C`);
+            addMetric('Akku', `${m.batteryLevel} %`);
+            addMetric('Status', m.status);
+            addMetric('Warnstufe', safeBadge(m.warningLevel, m.warningLevel));
+
+            $('#latestCard').empty().append(grid);
         });
     }
 
@@ -203,58 +800,233 @@
         const stationId = $('#stationSelect').val();
         if (!stationId) return;
 
-        let path = `/stations/${stationId}/measurements?limit=${$('#limitInput').val() || 20}`;
-        if ($('#fromInput').val()) path += '&from=' + $('#fromInput').val();
-        if ($('#toInput').val()) path += '&to=' + $('#toInput').val();
-        if ($('#warningSelect').val()) path += '&warningLevel=' + $('#warningSelect').val();
+        const size = parseInt($('#sizeSelect').val() || '10', 10);
+        const sort = $('#sortSelect').val() || 'desc';
+        let path = `/stations/${encodeURIComponent(stationId)}/measurements?page=${currentPage}&size=${size}&sort=${encodeURIComponent(sort)}`;
+        if ($('#fromInput').val()) path += '&from=' + encodeURIComponent($('#fromInput').val());
+        if ($('#toInput').val()) path += '&to=' + encodeURIComponent($('#toInput').val());
+        if ($('#warningSelect').val()) path += '&warningLevel=' + encodeURIComponent($('#warningSelect').val());
 
-        apiGet(path, (raw) => {
-            const rows = normalizeMeasurements(raw);
+        apiRequest('GET', path, null, (raw) => {
+            const result = normalizeMeasurementPage(raw);
+            const rows = result.measurements;
+            const pg = result.pagination;
+
             const tbody = $('#tableBody').empty();
             if (rows.length === 0) {
-                tbody.append('<tr><td colspan="8">Keine Messwerte für die gewählten Filter vorhanden.</td></tr>');
-                return;
+                tbody.append($('<tr>').append(
+                    $('<td>').attr('colspan', 9).text('Keine Messwerte für die gewählten Filter vorhanden.')
+                ));
+            } else {
+                rows.forEach(m => {
+                    const tr = $('<tr>');
+                    tr.append($('<td>').text(m.stationId));
+                    tr.append($('<td>').text(m.timestamp));
+                    tr.append($('<td>').text(m.waterLevel));
+                    tr.append($('<td>').text(m.flowRate));
+                    tr.append($('<td>').text(m.rainfall));
+                    tr.append($('<td>').text(m.temperature));
+                    tr.append($('<td>').text(m.batteryLevel));
+                    tr.append($('<td>').text(m.status));
+                    tr.append($('<td>').append(safeBadge(m.warningLevel, m.warningLevel)));
+                    tbody.append(tr);
+                });
             }
-            rows.forEach(m => {
-                tbody.append(
-                    `<tr>
-                        <td>${m.stationId}</td>
-                        <td>${m.timestamp}</td>
-                        <td>${m.waterLevel}</td>
-                        <td>${m.flowRate}</td>
-                        <td>${m.rainfall}</td>
-                        <td>${m.batteryLevel}</td>
-                        <td>${m.status}</td>
-                        <td><span class="badge ${m.warningLevel}">${m.warningLevel}</span></td>
-                    </tr>`
+
+            if (pg) {
+                currentPage = pg.page;
+                totalPages = pg.totalPages;
+                const displayPage = pg.totalPages === 0 ? 0 : pg.page + 1;
+                $('#pageInfo').text(
+                    `Seite ${displayPage} von ${pg.totalPages} (${pg.totalElements} Einträge gesamt, Sortierung: ${pg.sort.toUpperCase()})`
                 );
-            });
+                $('#historySummary').text(`Format: ${isXml() ? 'XML' : 'JSON'} | ${pg.totalElements} Treffer`);
+                $('#firstPageBtn, #prevPageBtn').prop('disabled', !pg.hasPrevious);
+                $('#nextPageBtn, #lastPageBtn').prop('disabled', !pg.hasNext);
+            }
         });
     }
 
-    function refreshAll() { loadStations(); }
+    function loadCentralOverview() {
+        apiRequest('GET', '/central/overview', null, (raw) => {
+            const data = JSON.parse(raw);
+            $('#centralSummary').text(
+                `Modus: ${data.mode} | Stationen: ${data.totalStations} (Online: ${data.onlineStations}, Offline: ${data.offlineStations}) | Warnungen: ${data.warningStations}, Kritisch: ${data.criticalStations}`
+            );
+            const tbody = $('#centralTableBody').empty();
+            const list = data.stations || [];
+            if (list.length === 0) {
+                tbody.append($('<tr>').append($('<td>').attr('colspan', 8).text('Keine Stationsprozesse registriert.')));
+                return;
+            }
+            list.forEach(s => {
+                const tr = $('<tr>');
+                tr.append($('<td>').text(s.stationId || '–'));
+                tr.append($('<td>').text(s.stationName || '–'));
+                tr.append($('<td>').text(s.river || '–'));
+                tr.append($('<td>').text(s.stationUrl || 'lokal (standalone)'));
+                tr.append($('<td>').text(s.isActive ? 'Ja' : 'Nein'));
+                tr.append($('<td>').append(safeBadge('STATUS-' + (s.pollingStatus || 'PENDING'), s.pollingStatus || 'PENDING')));
+                tr.append($('<td>').text(String(s.totalMeasurementsCollected ?? 0)));
+                tr.append($('<td>').text(s.lastSuccessfulSyncAt || s.lastPolledAt || '–'));
+                tbody.append(tr);
+            });
+        }, true);
+    }
+
+    function loadAuditLog() {
+        apiRequest('GET', '/admin/audit', null, (raw) => {
+            const data = JSON.parse(raw);
+            const tbody = $('#auditTableBody').empty();
+            const entries = data.entries || [];
+            if (entries.length === 0) {
+                tbody.append($('<tr>').append($('<td>').attr('colspan', 5).text('Noch keine administrativen Aktionen protokolliert.')));
+                return;
+            }
+            entries.slice(0, 20).forEach(e => {
+                const tr = $('<tr>');
+                tr.append($('<td>').text(e.timestamp || ''));
+                tr.append($('<td>').text(e.actor || ''));
+                tr.append($('<td>').text(e.action || ''));
+                tr.append($('<td>').text(e.resource || ''));
+                tr.append($('<td>').text(e.details || ''));
+                tbody.append(tr);
+            });
+        }, true);
+    }
+
+    function resetDeleteConfirm() {
+        $('#deleteStationBtn').removeClass('hidden');
+        $('#confirmDeleteBtn, #cancelDeleteBtn').addClass('hidden');
+    }
+
+    function refreshAll() {
+        if (!authToken) return;
+        loadStations();
+    }
+
+    function startAutoRefresh() {
+        stopAutoRefresh();
+        refreshTimer = setInterval(refreshAll, 10000);
+    }
+    function stopAutoRefresh() {
+        if (refreshTimer) clearInterval(refreshTimer);
+        refreshTimer = null;
+    }
 
     /* ---------- Events ---------- */
     $(document).ready(function () {
-        refreshAll();
+        checkAuthStatus();
+
+        $('#bootstrapForm').on('submit', function (e) {
+            e.preventDefault();
+            apiRequest('POST', '/auth/bootstrap', {
+                adminPassword: $('#bootstrapAdminPass').val(),
+                viewerPassword: $('#bootstrapViewerPass').val()
+            }, (raw) => {
+                const data = JSON.parse(raw);
+                $('#bootstrapAdminPass, #bootstrapViewerPass').val('');
+                applyAuthenticatedSession(data);
+                showBanner('success', 'Ersteinrichtung abgeschlossen. Sie sind als ADMIN angemeldet.');
+            }, true);
+        });
+
+        $('#loginForm').on('submit', function (e) {
+            e.preventDefault();
+            apiRequest('POST', '/auth/login', {
+                username: $('#loginUsername').val(),
+                password: $('#loginPassword').val()
+            }, (raw) => {
+                const data = JSON.parse(raw);
+                $('#loginPassword').val('');
+                applyAuthenticatedSession(data);
+            }, true);
+        });
+
+        $('#logoutBtn').on('click', () => logout('Erfolgreich abgemeldet.'));
 
         $('#refreshBtn').on('click', refreshAll);
-        $('#stationSelect').on('change', () => { loadLatest(); loadHistory(); });
-        $('#fromInput, #toInput, #warningSelect, #limitInput').on('change', loadHistory);
+        $('#stationSelect').on('change', () => {
+            currentPage = 0;
+            populatePatchForm();
+            loadLatest();
+            loadHistory();
+        });
+        $('#fromInput, #toInput, #warningSelect, #sortSelect, #sizeSelect').on('change', () => {
+            currentPage = 0;
+            loadHistory();
+        });
         $('#formatSelect').on('change', refreshAll);
 
-        function startAutoRefresh() {
-            stopAutoRefresh();
-            refreshTimer = setInterval(refreshAll, 10000);
-        }
-        function stopAutoRefresh() {
-            if (refreshTimer) clearInterval(refreshTimer);
-            refreshTimer = null;
-        }
+        $('#firstPageBtn').on('click', () => { currentPage = 0; loadHistory(); });
+        $('#prevPageBtn').on('click', () => { if (currentPage > 0) { currentPage--; loadHistory(); } });
+        $('#nextPageBtn').on('click', () => { if (currentPage + 1 < totalPages) { currentPage++; loadHistory(); } });
+        $('#lastPageBtn').on('click', () => { if (totalPages > 0) { currentPage = totalPages - 1; loadHistory(); } });
+
         $('#autoRefresh').on('change', function () {
             this.checked ? startAutoRefresh() : stopAutoRefresh();
         });
-        startAutoRefresh();
+
+        // Admin-Aktionen
+        $('#manualPollBtn').on('click', () => {
+            apiRequest('POST', '/central/poll', null, () => {
+                showBanner('success', 'Manuelles Polling aller Messstations-Prozesse ausgeführt.');
+                refreshAll();
+            }, true);
+        });
+
+        $('#patchStationForm').on('submit', function (e) {
+            e.preventDefault();
+            const stationId = $('#stationSelect').val();
+            if (!stationId) return;
+            apiRequest('PATCH', `/stations/${encodeURIComponent(stationId)}`, {
+                normalWaterLevel: parseFloat($('#patchNormal').val()),
+                warningWaterLevel: parseFloat($('#patchWarning').val()),
+                criticalWaterLevel: parseFloat($('#patchCritical').val()),
+                isActive: $('#patchActive').val() === 'true'
+            }, () => {
+                showBanner('success', `Station ${stationId} erfolgreich aktualisiert.`);
+                refreshAll();
+            }, true);
+        });
+
+        $('#deleteStationBtn').on('click', () => {
+            $('#deleteStationBtn').addClass('hidden');
+            $('#confirmDeleteBtn, #cancelDeleteBtn').removeClass('hidden');
+        });
+        $('#cancelDeleteBtn').on('click', resetDeleteConfirm);
+        $('#confirmDeleteBtn').on('click', () => {
+            const stationId = $('#stationSelect').val();
+            if (!stationId) return;
+            apiRequest('DELETE', `/stations/${encodeURIComponent(stationId)}`, null, () => {
+                resetDeleteConfirm();
+                showBanner('success', `Station ${stationId} wurde gelöscht.`);
+                refreshAll();
+            }, true);
+        });
+
+        $('#createStationForm').on('submit', function (e) {
+            e.preventDefault();
+            apiRequest('POST', '/stations', {
+                id: $('#newId').val().trim(),
+                name: $('#newName').val().trim(),
+                river: $('#newRiver').val().trim(),
+                location: {
+                    latitude: parseFloat($('#newLat').val()),
+                    longitude: parseFloat($('#newLon').val())
+                },
+                normalWaterLevel: parseFloat($('#newNormal').val()),
+                warningWaterLevel: parseFloat($('#newWarning').val()),
+                criticalWaterLevel: parseFloat($('#newCritical').val()),
+                isActive: true
+            }, () => {
+                $('#newId, #newName, #newRiver').val('');
+                showBanner('success', 'Neue Messstation wurde erfolgreich angelegt.');
+                refreshAll();
+            }, true);
+        });
+
+        $('#refreshAuditBtn').on('click', loadAuditLog);
     });
 </script>
 </body>

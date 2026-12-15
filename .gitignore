@@ -1,0 +1,11 @@
+.gradle/
+build/
+bin/
+.idea/
+*.iml
+.vscode/
+.env
+application-local.properties
+.pids/
+logs/
+*.log

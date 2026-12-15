@@ -1,5 +1,6 @@
 package com.example.floodmonitor.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlElementWrapper;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
 import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @JacksonXmlRootElement(localName = "stations")
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -20,4 +22,9 @@ public class StationList {
     @JacksonXmlProperty(localName = "station")
     private List<Station> stations = new ArrayList<>();
 
+    private PaginationMetadata pagination;
+
+    public StationList(List<Station> stations) {
+        this.stations = stations;
     }
+}

@@ -19,9 +19,10 @@ public class StatisticsController {
     }
 
     @GetMapping(value = "/api/v1/statistics", produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
-    @Operation(summary = "Globale Statistik über alle Messungen",
+    @Operation(summary = "Globale Statistik über alle zugreifbaren Messungen",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Statistik (JSON oder XML)"),
+                    @ApiResponse(responseCode = "401", description = "Nicht authentifiziert"),
                     @ApiResponse(responseCode = "406", description = "Accept-Header nicht unterstützt")
             })
     public Statistics getGlobalStatistics() {
@@ -32,6 +33,8 @@ public class StatisticsController {
     @Operation(summary = "Statistik einer einzelnen Station",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Statistik der Station"),
+                    @ApiResponse(responseCode = "401", description = "Nicht authentifiziert"),
+                    @ApiResponse(responseCode = "403", description = "Inaktive Station nur fuer ADMIN"),
                     @ApiResponse(responseCode = "404", description = "Station nicht gefunden"),
                     @ApiResponse(responseCode = "406", description = "Accept-Header nicht unterstützt")
             })

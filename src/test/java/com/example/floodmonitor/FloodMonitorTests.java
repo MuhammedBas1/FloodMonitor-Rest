@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
@@ -24,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@WithMockUser(username = "test-viewer", roles = "VIEWER")
 public class FloodMonitorTests {
 
     @Autowired
@@ -37,11 +39,14 @@ public class FloodMonitorTests {
 
     @BeforeEach
     void setUp() {
+        stationRepository.seedDefaultStations();
         measurementRepository.clear();
         // Deterministische Testdaten (Simulation ist in Tests deaktiviert)
         measurementRepository.save(measurement("ST-001", LocalDateTime.of(2026, 5, 1, 8, 0), 100.0, WarningLevel.NORMAL));
         measurementRepository.save(measurement("ST-001", LocalDateTime.of(2026, 5, 1, 10, 0), 350.0, WarningLevel.WARNING));
         measurementRepository.save(measurement("ST-001", LocalDateTime.of(2026, 5, 1, 12, 0), 450.0, WarningLevel.CRITICAL));
+        measurementRepository.save(measurement("ST-001", LocalDateTime.of(2026, 5, 1, 14, 0), 210.0, WarningLevel.NORMAL));
+        measurementRepository.save(measurement("ST-001", LocalDateTime.of(2026, 5, 1, 16, 0), 420.0, WarningLevel.CRITICAL));
     }
 
     private Measurement measurement(String stationId, LocalDateTime time, double waterLevel, WarningLevel level) {
@@ -64,7 +69,8 @@ public class FloodMonitorTests {
         mockMvc.perform(get("/api/v1/stations").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.stations").isArray());
+                .andExpect(jsonPath("$.stations").isArray())
+                .andExpect(jsonPath("$.pagination.totalElements").value(4)); // VIEWER sieht 4 aktive Stationen
     }
 
     @Test
@@ -72,14 +78,16 @@ public class FloodMonitorTests {
         mockMvc.perform(get("/api/v1/stations").accept(MediaType.APPLICATION_XML))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
-                .andExpect(xpath("/stations/station").exists());
+                .andExpect(xpath("/stations/station").exists())
+                .andExpect(xpath("/stations/pagination/totalElements").string("4"));
     }
 
     @Test
     void existierendeStation() throws Exception {
         mockMvc.perform(get("/api/v1/stations/ST-001").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value("ST-001"));
+                .andExpect(jsonPath("$.id").value("ST-001"))
+                .andExpect(jsonPath("$.isActive").value(true));
     }
 
     @Test
@@ -95,6 +103,7 @@ public class FloodMonitorTests {
         mockMvc.perform(get("/api/v1/stations/ST-001/measurements/latest").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stationId").value("ST-001"))
+                .andExpect(jsonPath("$.waterLevel").value(420.0))
                 .andExpect(jsonPath("$.warningLevel").value("CRITICAL"));
     }
 
@@ -133,7 +142,7 @@ public class FloodMonitorTests {
                         .param("warningLevel", "NORMAL")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.measurements.length()").value(1))
+                .andExpect(jsonPath("$.measurements.length()").value(2))
                 .andExpect(jsonPath("$.measurements[0].warningLevel").value("NORMAL"));
     }
 
@@ -153,13 +162,12 @@ public class FloodMonitorTests {
                         .param("warningLevel", "CRITICAL")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.measurements.length()").value(1))
+                .andExpect(jsonPath("$.measurements.length()").value(2))
                 .andExpect(jsonPath("$.measurements[0].warningLevel").value("CRITICAL"));
     }
 
     @Test
     void warnstufenBerechnungServerseitig() {
-        // SimulationService manuell instanziieren (Bean ist in Tests deaktiviert)
         SimulationService simulation = new SimulationService(stationRepository, measurementRepository);
         Station station = stationRepository.findById("ST-001").orElseThrow();
 
@@ -180,7 +188,8 @@ public class FloodMonitorTests {
         mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
                         .param("limit", "1000")
                         .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.size").value(1000));
     }
 
     @Test
@@ -197,5 +206,94 @@ public class FloodMonitorTests {
                         .param("limit", "-5")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
+    }
+
+    /* ---------- Neue Tests: Paginierung & Chronologische Sortierung ---------- */
+
+    @Test
+    void paginierungAbsteigendChronologischJson() throws Exception {
+        // Seite 0 mit Groesse 2, DESC: 16:00 (420.0) und 14:00 (210.0)
+        mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("sort", "desc")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.measurements.length()").value(2))
+                .andExpect(jsonPath("$.measurements[0].waterLevel").value(420.0))
+                .andExpect(jsonPath("$.measurements[1].waterLevel").value(210.0))
+                .andExpect(jsonPath("$.pagination.page").value(0))
+                .andExpect(jsonPath("$.pagination.size").value(2))
+                .andExpect(jsonPath("$.pagination.totalElements").value(5))
+                .andExpect(jsonPath("$.pagination.totalPages").value(3))
+                .andExpect(jsonPath("$.pagination.sort").value("desc"))
+                .andExpect(jsonPath("$.pagination.hasNext").value(true))
+                .andExpect(jsonPath("$.pagination.hasPrevious").value(false))
+                .andExpect(jsonPath("$.pagination.first").value(true))
+                .andExpect(jsonPath("$.pagination.last").value(false));
+
+        // Letzte Seite (Seite 2) mit Groesse 2, DESC: 08:00 (100.0)
+        mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
+                        .param("page", "2")
+                        .param("size", "2")
+                        .param("sort", "desc")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.measurements.length()").value(1))
+                .andExpect(jsonPath("$.measurements[0].waterLevel").value(100.0))
+                .andExpect(jsonPath("$.pagination.hasNext").value(false))
+                .andExpect(jsonPath("$.pagination.hasPrevious").value(true))
+                .andExpect(jsonPath("$.pagination.last").value(true));
+    }
+
+    @Test
+    void paginierungAufsteigendChronologischXml() throws Exception {
+        // Seite 0 mit Groesse 2, ASC: 08:00 (100.0) und 10:00 (350.0)
+        mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("sort", "asc")
+                        .accept(MediaType.APPLICATION_XML))
+                .andExpect(status().isOk())
+                .andExpect(xpath("count(/measurements/measurement)").number(2.0))
+                .andExpect(xpath("/measurements/measurement[1]/waterLevel").string("100.0"))
+                .andExpect(xpath("/measurements/measurement[2]/waterLevel").string("350.0"))
+                .andExpect(xpath("/measurements/pagination/sort").string("asc"))
+                .andExpect(xpath("/measurements/pagination/totalElements").string("5"))
+                .andExpect(xpath("/measurements/pagination/totalPages").string("3"))
+                .andExpect(xpath("/measurements/pagination/hasNext").string("true"));
+    }
+
+    @Test
+    void ungueltigePaginierungsUndSortierParameterLiefern400() throws Exception {
+        mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
+                        .param("page", "-1")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
+                        .param("sort", "sideways")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/stations/ST-001/measurements")
+                        .param("size", "10")
+                        .param("limit", "20")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void alertsPaginiertUndSortiert() throws Exception {
+        mockMvc.perform(get("/api/v1/alerts")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .param("sort", "asc")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.measurements.length()").value(2))
+                .andExpect(jsonPath("$.measurements[0].warningLevel").value("WARNING"))
+                .andExpect(jsonPath("$.pagination.totalElements").value(3))
+                .andExpect(jsonPath("$.pagination.totalPages").value(2));
     }
 }

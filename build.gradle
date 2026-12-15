@@ -19,6 +19,12 @@ dependencies {
     // Spring Boot Web Starter (enthält Tomcat, Spring MVC, Jackson)
     implementation 'org.springframework.boot:spring-boot-starter-web'
 
+    // Spring Security für Authentifizierung & RBAC (Viewer / Admin)
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+
+    // Bean Validation
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
     // Jackson XML für Content Negotiation
     implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-xml'
 
@@ -31,9 +37,16 @@ dependencies {
 
     // Test Dependencies
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+tasks.register('assembleDebug') {
+    group = 'build'
+    description = 'Builds the executable Spring Boot JAR (platform build compatibility)'
+    dependsOn tasks.named('bootJar')
 }

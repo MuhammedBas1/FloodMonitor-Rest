@@ -1,10 +1,11 @@
 package com.example.floodmonitor.repository;
 
-import com.example.floodmonitor.model.Station;
 import com.example.floodmonitor.model.Location;
+import com.example.floodmonitor.model.Station;
+import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
-import jakarta.annotation.PostConstruct;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -14,9 +15,21 @@ public class StationRepository {
 
     private final Map<String, Station> stations = new ConcurrentHashMap<>();
 
+    @Value("${floodmonitor.mode:standalone}")
+    private String mode;
+
     @PostConstruct
     public void init() {
-        // Mindestens 3 Messstationen gemäß Angabe
+        // Im Modus "central" werden Stationen dynamisch von den getrennten Messstations-Prozessen abgefragt.
+        // Im Modus "station" verwaltet StationNodeService die eigene Station.
+        // Nur im Modus "standalone" (und in Tests) werden Default-Stationen lokal vorbelegt.
+        if ("standalone".equalsIgnoreCase(mode)) {
+            seedDefaultStations();
+        }
+    }
+
+    public void seedDefaultStations() {
+        stations.clear();
         stations.put("ST-001", new Station(
                 "ST-001", "Station Vienna", "Donau",
                 new Location(48.2082, 16.3738),
@@ -40,7 +53,7 @@ public class StationRepository {
         stations.put("ST-005", new Station(
                 "ST-005", "Station Innsbruck", "Inn",
                 new Location(47.2692, 11.4041),
-                140.0, 240.0, 340.0, false)); // inaktiv
+                140.0, 240.0, 340.0, false));
     }
 
     public List<Station> findAll() {
@@ -50,7 +63,14 @@ public class StationRepository {
     }
 
     public Optional<Station> findById(String id) {
+        if (id == null) {
+            return Optional.empty();
+        }
         return Optional.ofNullable(stations.get(id));
+    }
+
+    public boolean existsById(String id) {
+        return id != null && stations.containsKey(id);
     }
 
     public List<Station> findByRiver(String river) {
@@ -67,5 +87,13 @@ public class StationRepository {
 
     public void save(Station station) {
         stations.put(station.getId(), station);
+    }
+
+    public boolean deleteById(String id) {
+        return id != null && stations.remove(id) != null;
+    }
+
+    public void clear() {
+        stations.clear();
     }
 }
